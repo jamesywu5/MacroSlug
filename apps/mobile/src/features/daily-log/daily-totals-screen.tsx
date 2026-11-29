@@ -1,0 +1,214 @@
+import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import type { NutritionGoals } from '../nutrition-goals/types';
+import type { LogEntry } from './totals';
+import { buildDailyTotalsView, type DailyTotalsRow } from './totals-view';
+
+interface DailyTotalsScreenProps {
+  /** Today's logged foods, as returned by GET /api/log-entries. */
+  entries: readonly LogEntry[];
+  /** The user's daily goals. `null` means no goal is set for that nutrient. */
+  goals: NutritionGoals;
+}
+
+export function DailyTotalsScreen({ entries, goals }: DailyTotalsScreenProps) {
+  const theme = useTheme();
+  const view = useMemo(() => buildDailyTotalsView(entries, goals), [entries, goals]);
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  };
+
+  return (
+    <ThemedView style={styles.screen}>
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.content}>
+          <View style={styles.header}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to home"
+              onPress={handleBack}
+              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+              <SymbolView
+                tintColor={theme.text}
+                name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+                size={20}
+              />
+            </Pressable>
+            <ThemedText type="smallBold" style={styles.headerTitle}>
+              Home
+            </ThemedText>
+            <View style={styles.headerSpacer} />
+          </View>
+
+          <ScrollView contentContainerStyle={styles.body}>
+            <ThemedText type="subtitle" style={styles.title}>
+              Daily intake
+            </ThemedText>
+            <ThemedText themeColor="textSecondary">
+              {view.entryCount === 0
+                ? 'No foods logged today'
+                : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged today`}
+            </ThemedText>
+
+            <View style={styles.cards}>
+              {view.rows.map((row) => (
+                <TotalCard key={row.nutrient} row={row} />
+              ))}
+            </View>
+
+            {view.flags.length > 0 && (
+              <View
+                style={[styles.flags, { backgroundColor: theme.backgroundElement }]}
+                accessibilityRole="summary">
+                <ThemedText type="smallBold">Some totals are incomplete</ThemedText>
+                {view.flags.map((flag) => (
+                  <ThemedText key={flag.nutrient} type="small" themeColor="textSecondary">
+                    {flag.message}
+                  </ThemedText>
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+function TotalCard({ row }: { row: DailyTotalsRow }) {
+  const theme = useTheme();
+  const consumed = row.consumedText === '—' ? '—' : `${row.consumedText} ${row.unit}`;
+  const goal = row.goal === null ? row.goalText : `${row.goalText} ${row.unit}`;
+  const barColor = row.status === 'over' ? theme.error : theme.text;
+
+  return (
+    <View
+      style={[styles.card, { backgroundColor: theme.backgroundElement }]}
+      accessible
+      accessibilityLabel={`${row.label}: ${consumed} of ${goal}${
+        row.remainingText ? `, ${row.remainingText}` : ''
+      }`}>
+      <View style={styles.cardHeader}>
+        <ThemedText type="smallBold">{row.label}</ThemedText>
+        {row.remainingText !== null && (
+          <ThemedText
+            type="small"
+            themeColor={row.status === 'over' ? 'error' : 'textSecondary'}>
+            {row.remainingText}
+          </ThemedText>
+        )}
+      </View>
+      <View style={styles.amounts}>
+        <ThemedText style={styles.consumed}>{consumed}</ThemedText>
+        <ThemedText themeColor="textSecondary">/ {goal}</ThemedText>
+      </View>
+      {row.progress !== null && (
+        <View style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
+          <View
+            style={[styles.fill, { width: `${row.progress * 100}%`, backgroundColor: barColor }]}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  content: {
+    flex: 1,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+  },
+  header: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+  },
+  headerSpacer: {
+    width: 44,
+  },
+  body: {
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.five,
+  },
+  title: {
+    fontSize: 30,
+    lineHeight: 36,
+    marginBottom: Spacing.one,
+  },
+  cards: {
+    gap: Spacing.three,
+    marginTop: Spacing.four,
+  },
+  card: {
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  amounts: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.two,
+  },
+  consumed: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: 600,
+  },
+  track: {
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  flags: {
+    gap: Spacing.one,
+    marginTop: Spacing.three,
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});
