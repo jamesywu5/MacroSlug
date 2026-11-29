@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { AccountSection } from '@/features/auth/account-section';
 
 export default function SettingsScreen() {
   const theme = useTheme();
@@ -40,6 +41,8 @@ export default function SettingsScreen() {
             </ThemedText>
             <View style={styles.headerSpacer} />
           </View>
+
+          <AccountSection />
 
           <Pressable
             accessibilityRole="button"

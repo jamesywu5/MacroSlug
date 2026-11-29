@@ -133,3 +133,12 @@ npm start
 ```
 
 Both commands run `expo start`. The terminal prints a QR code. Install Expo Go on your phone, then scan that code. The phone and the computer need to be on the same network.
+
+For Google sign-in in the web demo, configure the Google provider and allow `http://localhost:8081/settings` in the Supabase Auth redirect settings. Add the project URL and publishable key to `apps/mobile/.env`:
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+```
+
+Restart Expo after changing the file. Use the publishable key here; keep service-role and Google client secrets out of the mobile app. The sign-in control is currently available on the web.
