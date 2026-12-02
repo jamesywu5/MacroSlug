@@ -199,3 +199,71 @@ test('S3-2.3 removing the only food with missing data clears the flag', () => {
   assert.deepEqual(buildDailyTotalsView(after, GOALS).flags, []);
   assert.equal(row(after, GOALS, 3).consumedText, '5');
 });
+
+const unknownProtein: LogEntry = { serving_quantity: 1, calories: 100, protein: null, carbohydrate: 20, fat: 1 };
+
+test('S4-2.3 words a past day as finished: under, at most under, goal met', () => {
+  const past = { isPast: true };
+
+  const under = buildDailyTotalsView([oatmeal], GOALS, past).rows[0];
+  assert.equal(under.status, 'under');
+  assert.equal(under.remainingText, '1700 under');
+
+  const met = buildDailyTotalsView([oatmeal], { ...GOALS, calories: 300 }, past).rows[0];
+  assert.equal(met.status, 'met');
+  assert.equal(met.remainingText, 'Goal met');
+
+  const bound = buildDailyTotalsView([oatmeal, unknownProtein], GOALS, past).rows[1];
+  assert.equal(bound.remainingText, 'At most 90 under');
+});
+
+test('S4-2.3 over-goal text is the same on today and past days', () => {
+  for (const isPast of [false, true]) {
+    const over = buildDailyTotalsView([oatmeal, chicken], { ...GOALS, calories: 650.5 }, { isPast }).rows[0];
+    assert.equal(over.remainingText, '149.5 over');
+
+    const partialOver = buildDailyTotalsView([oatmeal, unknownProtein], { ...GOALS, protein: 4 }, { isPast })
+      .rows[1];
+    assert.equal(partialOver.remainingText, '6+ over');
+  }
+});
+
+test('S4-2.3 isPast changes only the remaining text', () => {
+  for (const entries of [[], [oatmeal], [oatmeal, chicken], [oatmeal, unknownProtein]]) {
+    for (const goals of [GOALS, NO_GOALS, { ...GOALS, calories: 300, fat: 0 }]) {
+      const today = buildDailyTotalsView(entries, goals);
+      const past = buildDailyTotalsView(entries, goals, { isPast: true });
+      assert.equal(past.entryCount, today.entryCount);
+      assert.deepEqual(past.flags, today.flags);
+      assert.deepEqual(
+        past.rows.map(({ remainingText: _r, ...rest }) => rest),
+        today.rows.map(({ remainingText: _r, ...rest }) => rest),
+      );
+    }
+  }
+});
+
+test('S4-2.3 no options and isPast: false both keep today\'s wording', () => {
+  const entries = [oatmeal, unknownProtein];
+  const goals = { ...GOALS, calories: 400 };
+  assert.deepEqual(buildDailyTotalsView(entries, goals, {}), buildDailyTotalsView(entries, goals));
+  assert.deepEqual(buildDailyTotalsView(entries, goals, { isPast: false }), buildDailyTotalsView(entries, goals));
+  assert.equal(buildDailyTotalsView([oatmeal], { ...GOALS, calories: 300 }).rows[0].remainingText, '0 left');
+});
+
+test('S4-2.3 a past day with no goals still shows "No goal set" and no remaining text', () => {
+  for (const r of buildDailyTotalsView([oatmeal], NO_GOALS, { isPast: true }).rows) {
+    assert.equal(r.goalText, 'No goal set');
+    assert.equal(r.remainingText, null);
+    assert.equal(r.status, 'no-goal');
+  }
+});
+
+test('S4-2.3 does not change its inputs on a past day', () => {
+  const entries = [oatmeal, { ...chicken, protein: null }];
+  const goals = { ...GOALS };
+  const options = { isPast: true };
+  const before = structuredClone({ entries, goals, options });
+  buildDailyTotalsView(entries, goals, options);
+  assert.deepEqual({ entries, goals, options }, before);
+});
