@@ -115,6 +115,8 @@ npm run dev
 
 The authenticated daily-log API supports `PATCH /api/log-entries/:id` with a Supabase bearer token and a JSON body such as `{"serving_quantity": 1.5}`. Quantities must be 0.5–10 in half-serving increments. The route returns the updated entry; missing entries and entries belonging to another user return 404. The current mobile daily log still saves locally and does not call this endpoint or sync across devices.
 
+`DELETE /api/log-entries/:id` uses the same authentication to delete one account-owned entry. It takes no request body and returns 204 on success or 404 if the entry is missing or belongs to another user. In the app, confirm a removal from Daily Intake to update the local log and its totals.
+
 ## Run the mobile app
 
 Install dependencies once, then start Expo from the repository root:

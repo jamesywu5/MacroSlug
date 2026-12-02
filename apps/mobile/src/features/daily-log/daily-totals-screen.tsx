@@ -33,6 +33,7 @@ interface DailyTotalsScreenProps {
   today: string;
   onDateChange: (date: string) => void;
   onSaveQuantity: (id: string, quantity: number) => Promise<void>;
+  onRemoveEntry: (id: string) => Promise<void>;
 }
 
 /** "today", "yesterday", or "on Mon, Nov 30", for sentences like "No foods logged today". */
@@ -50,6 +51,7 @@ export function DailyTotalsScreen({
   today,
   onDateChange,
   onSaveQuantity,
+  onRemoveEntry,
 }: DailyTotalsScreenProps) {
   const theme = useTheme();
   const view = useMemo(() => buildDailyTotalsView(entries, goals), [entries, goals]);
@@ -147,7 +149,12 @@ export function DailyTotalsScreen({
                     <ThemedText type="smallBold" accessibilityRole="header">
                       Foods logged
                     </ThemedText>
-                    <LoggedFoodList items={foods} entries={entries} onSaveQuantity={onSaveQuantity} />
+                    <LoggedFoodList
+                      items={foods}
+                      entries={entries}
+                      onSaveQuantity={onSaveQuantity}
+                      onRemoveEntry={onRemoveEntry}
+                    />
                   </View>
                 )}
               </>

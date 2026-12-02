@@ -9,6 +9,10 @@ function validDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function validEntryId(value: string): boolean {
+  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
 dailyLogRouter.use(async (req, res, next) => {
   const match = /^Bearer (\S+)$/i.exec(req.header("authorization") ?? "");
   if (!match) {
@@ -77,7 +81,7 @@ dailyLogRouter.get("/", async (req, res) => {
 dailyLogRouter.patch("/:id", async (req, res) => {
   const id = Number(req.params.id);
   const quantity = req.body?.serving_quantity;
-  if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(id) ||
+  if (!validEntryId(req.params.id) ||
       typeof quantity !== "number" || !Number.isFinite(quantity) ||
       quantity < 0.5 || quantity > 10 || !Number.isInteger(quantity * 2) ||
       Object.keys(req.body).some((key) => key !== "serving_quantity")) {
@@ -95,4 +99,24 @@ dailyLogRouter.patch("/:id", async (req, res) => {
     return;
   }
   res.json({ entry: data });
+});
+
+dailyLogRouter.delete("/:id", async (req, res) => {
+  if (!validEntryId(req.params.id)) {
+    res.status(400).json({ error: "Invalid entry ID" });
+    return;
+  }
+
+  // The authenticated client and the existing RLS policy scope the deletion to the owner.
+  const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries")
+    .delete().eq("id", Number(req.params.id)).select("id").maybeSingle();
+  if (error) {
+    res.status(500).json({ error: "Unable to delete log entry" });
+    return;
+  }
+  if (!data) {
+    res.status(404).json({ error: "Log entry not found" });
+    return;
+  }
+  res.status(204).end();
 });
