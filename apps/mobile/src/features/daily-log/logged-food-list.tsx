@@ -8,10 +8,11 @@ import { formatServings, MAX_SERVINGS, MIN_SERVINGS, stepServingQuantity, type D
 import type { LoggedFoodItem } from './logged-food-items';
 
 /** The foods logged on one day. Renders nothing when there are none. */
-export function LoggedFoodList({ items, entries, onSaveQuantity }: {
+export function LoggedFoodList({ items, entries, onSaveQuantity, onRemoveEntry }: {
   items: readonly LoggedFoodItem[];
   entries: readonly DailyLogEntry[];
   onSaveQuantity: (id: string, quantity: number) => Promise<void>;
+  onRemoveEntry: (id: string) => Promise<void>;
 }) {
   const theme = useTheme();
   if (items.length === 0) return null;
@@ -24,6 +25,7 @@ export function LoggedFoodList({ items, entries, onSaveQuantity }: {
           item={item}
           quantity={entries[index].serving_quantity}
           onSaveQuantity={onSaveQuantity}
+          onRemoveEntry={onRemoveEntry}
           divider={index > 0}
         />
       ))}
@@ -31,10 +33,11 @@ export function LoggedFoodList({ items, entries, onSaveQuantity }: {
   );
 }
 
-function LoggedFoodRow({ item, quantity, onSaveQuantity, divider }: {
+function LoggedFoodRow({ item, quantity, onSaveQuantity, onRemoveEntry, divider }: {
   item: LoggedFoodItem;
   quantity: number;
   onSaveQuantity: (id: string, quantity: number) => Promise<void>;
+  onRemoveEntry: (id: string) => Promise<void>;
   divider: boolean;
 }) {
   const theme = useTheme();
@@ -42,6 +45,19 @@ function LoggedFoodRow({ item, quantity, onSaveQuantity, divider }: {
   const [draft, setDraft] = useState(quantity);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const [removal, setRemoval] = useState<'idle' | 'confirming' | 'removing' | 'failed'>('idle');
+  const removing = removal === 'removing';
+
+  const confirmRemoval = async () => {
+    setRemoval('removing');
+    try {
+      await onRemoveEntry(item.id);
+      setRemoval('idle');
+    } catch {
+      setRemoval('failed');
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     setError(false);
@@ -72,11 +88,51 @@ function LoggedFoodRow({ item, quantity, onSaveQuantity, divider }: {
             </ThemedText>
           </View>
           </View>
-          {!editing ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Edit servings for ${item.name}`}
-              onPress={() => { setDraft(quantity); setError(false); setEditing(true); }} style={styles.button}>
-              <ThemedText type="smallBold">Edit servings</ThemedText>
-            </Pressable>
+          {removal !== 'idle' ? (
+            <View style={styles.edit}>
+              <ThemedText type="smallBold" accessibilityLiveRegion="polite">
+                Remove {item.name} from your log?
+              </ThemedText>
+              {removal === 'failed' && (
+                <ThemedText themeColor="error" accessibilityLiveRegion="polite">
+                  Could not remove this entry. Please try again.
+                </ThemedText>
+              )}
+              <View style={styles.controls}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cancel removing ${item.name}`}
+                  disabled={removing}
+                  onPress={() => setRemoval('idle')}
+                  style={styles.button}>
+                  <ThemedText>Cancel</ThemedText>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Confirm removal of ${item.name}`}
+                  disabled={removing}
+                  onPress={confirmRemoval}
+                  style={styles.button}>
+                  <ThemedText type="smallBold" themeColor="error">
+                    {removing ? 'Removing…' : 'Remove entry'}
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          ) : !editing ? (
+            <View style={styles.controls}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Edit servings for ${item.name}`}
+                onPress={() => { setDraft(quantity); setError(false); setEditing(true); }} style={styles.button}>
+                <ThemedText type="smallBold">Edit servings</ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${item.name} from your log`}
+                onPress={() => setRemoval('confirming')}
+                style={styles.button}>
+                <ThemedText type="smallBold" themeColor="error">Remove</ThemedText>
+              </Pressable>
+            </View>
           ) : (
             <View style={styles.edit}>
               <View style={styles.controls}>
@@ -130,6 +186,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   edit: { gap: Spacing.one },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   button: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: Spacing.two },
 });

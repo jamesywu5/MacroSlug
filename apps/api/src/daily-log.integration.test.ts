@@ -101,6 +101,26 @@ test("S3-1.2 daily log API and storage", async (t) => {
       assert.equal(saved.carbohydrate, null);
       assert.equal(saved.fat, null);
     });
+    await t.test("S3-4.2 only the owner can delete an entry and the deletion persists", async () => {
+      const created = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...entry, food_name: "Beans" }),
+      });
+      assert.equal(created.status, 201);
+      const keptId = (await created.json()).entry.id;
+      const target = `${endpoint}/${id}`;
+      const other = await fetch(target, { method: "DELETE", headers: { Authorization: `Bearer ${tokens[1]}` } });
+      assert.equal(other.status, 404);
+
+      const removed = await fetch(target, { method: "DELETE", headers });
+      assert.equal(removed.status, 204);
+      assert.equal((await fetch(target, { method: "DELETE", headers })).status, 404);
+
+      const read = await fetch(`${endpoint}?date=${entry.consumption_date}`, { headers });
+      assert.equal(read.status, 200);
+      assert.deepEqual((await read.json()).entries.map((row: { id: number }) => row.id), [keptId]);
+    });
   } finally {
     server.close();
     for (const id of userIds) await admin.auth.admin.deleteUser(id);

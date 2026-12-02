@@ -64,7 +64,7 @@ export function createDailyLogStorage(
   async function loadEntriesForDate(
     date: string = toLocalDateString(now()),
   ): Promise<DailyLogEntry[]> {
-    // A date change or refocus during a save should show the saved quantity.
+    // A date change or refocus should include any pending log changes.
     await queue;
     const all = await loadAllEntries();
     return all
@@ -141,7 +141,20 @@ export function createDailyLogStorage(
     return save;
   }
 
-  return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity };
+  /** Remove one entry by ID. A repeated removal does not write again. */
+  function removeLogEntry(id: string): Promise<void> {
+    const removal = queue.then(async () => {
+      const existing = await loadAllEntries();
+      const remaining = existing.filter((entry) => entry.id !== id);
+      if (remaining.length !== existing.length) {
+        await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify(remaining));
+      }
+    });
+    queue = removal.catch(() => undefined);
+    return removal;
+  }
+
+  return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity, removeLogEntry };
 }
 
 export type DailyLogStorage = ReturnType<typeof createDailyLogStorage>;

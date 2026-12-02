@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log/daily-totals-screen';
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
-import { loadEntriesForDate, updateEntryQuantity } from '@/features/daily-log/storage';
+import { loadEntriesForDate, removeLogEntry, updateEntryQuantity } from '@/features/daily-log/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
 // Showing saved goals here is S4-2.3.
@@ -60,6 +60,11 @@ export default function DailyIntakeRoute() {
     setEntries((current) => current.map((entry) => entry.id === id ? updated : entry));
   }, []);
 
+  const removeEntry = useCallback(async (id: string) => {
+    await removeLogEntry(id);
+    setEntries((current) => current.filter((entry) => entry.id !== id));
+  }, []);
+
   return (
     <DailyTotalsScreen
       entries={entries}
@@ -70,6 +75,7 @@ export default function DailyIntakeRoute() {
       today={today}
       onDateChange={setSelectedDate}
       onSaveQuantity={saveQuantity}
+      onRemoveEntry={removeEntry}
     />
   );
 }
