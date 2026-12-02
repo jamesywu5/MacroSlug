@@ -9,19 +9,39 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { NutritionGoals } from '../nutrition-goals/types';
+import { formatDateLabel } from './date-navigation';
+import { DateNavigator } from './date-navigator';
 import type { LogEntry } from './totals';
 import { buildDailyTotalsView, type DailyTotalsRow } from './totals-view';
 
 interface DailyTotalsScreenProps {
-  /** Today's logged foods, as returned by GET /api/log-entries. */
+  /** The selected day's logged foods, as returned by GET /api/log-entries. */
   entries: readonly LogEntry[];
   /** The user's daily goals. `null` means no goal is set for that nutrient. */
   goals: NutritionGoals;
+  /** The selected day, `YYYY-MM-DD`. */
+  date: string;
+  /** Today's local date, `YYYY-MM-DD`. */
+  today: string;
+  onDateChange: (date: string) => void;
 }
 
-export function DailyTotalsScreen({ entries, goals }: DailyTotalsScreenProps) {
+/** "today", "yesterday", or "on Mon, Nov 30", for sentences like "No foods logged today". */
+function dayPhrase(date: string, today: string): string {
+  const label = formatDateLabel(date, today);
+  return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : `on ${label}`;
+}
+
+export function DailyTotalsScreen({
+  entries,
+  goals,
+  date,
+  today,
+  onDateChange,
+}: DailyTotalsScreenProps) {
   const theme = useTheme();
   const view = useMemo(() => buildDailyTotalsView(entries, goals), [entries, goals]);
+  const day = dayPhrase(date, today);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -57,10 +77,11 @@ export function DailyTotalsScreen({ entries, goals }: DailyTotalsScreenProps) {
             <ThemedText type="subtitle" style={styles.title}>
               Daily intake
             </ThemedText>
+            <DateNavigator date={date} today={today} onChange={onDateChange} />
             <ThemedText themeColor="textSecondary">
               {view.entryCount === 0
-                ? 'No foods logged today'
-                : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged today`}
+                ? `No foods logged ${day}`
+                : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged ${day}`}
             </ThemedText>
 
             <View style={styles.cards}>
