@@ -2,7 +2,8 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { DailyTotalsScreen } from '@/features/daily-log/daily-totals-screen';
-import type { DailyLogEntry } from '@/features/daily-log/entries';
+import { isFutureDate } from '@/features/daily-log/date-navigation';
+import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
 import { loadEntriesForDate } from '@/features/daily-log/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
@@ -11,14 +12,23 @@ const NO_GOALS: NutritionGoals = { calories: null, protein: null, carbs: null, f
 
 export default function DailyIntakeRoute() {
   const [entries, setEntries] = useState<DailyLogEntry[]>([]);
+  // A fresh visit to this screen starts on today.
+  const [today, setToday] = useState(() => toLocalDateString(new Date()));
+  const [selectedDate, setSelectedDate] = useState(today);
 
   // Reload whenever the screen is shown, so foods logged elsewhere appear.
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      loadEntriesForDate()
-        .then((today) => {
-          if (active) setEntries(today);
+      // Refresh "today" in case the app stayed open past midnight.
+      const now = toLocalDateString(new Date());
+      setToday(now);
+      setSelectedDate((current) => (isFutureDate(current, now) ? now : current));
+
+      // TODO(S4-2.2): load entries for `selectedDate` instead of today.
+      loadEntriesForDate(now)
+        .then((todaysEntries) => {
+          if (active) setEntries(todaysEntries);
         })
         .catch((error: unknown) => console.warn('Could not load today’s log entries', error));
       return () => {
@@ -27,5 +37,13 @@ export default function DailyIntakeRoute() {
     }, []),
   );
 
-  return <DailyTotalsScreen entries={entries} goals={NO_GOALS} />;
+  return (
+    <DailyTotalsScreen
+      entries={entries}
+      goals={NO_GOALS}
+      date={selectedDate}
+      today={today}
+      onDateChange={setSelectedDate}
+    />
+  );
 }
