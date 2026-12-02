@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAddToLog } from '@/hooks/use-add-to-log';
+import { useAddToPlaylist } from '@/hooks/use-add-to-playlist';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useFoods } from '@/hooks/use-foods';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,6 +29,7 @@ export default function FoodDetailScreen() {
   const insets = useSafeAreaInsets();
   const { foods, loading, error } = useFoods();
   const { openAddToLog, addToLogUI } = useAddToLog({ bottomOffset: FOOTER_HEIGHT });
+  const { openAddToPlaylist, addToPlaylistUI } = useAddToPlaylist({ bottomOffset: FOOTER_HEIGHT });
   const food = foods.find((f) => String(f.id) === id);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/menu'));
@@ -45,7 +47,12 @@ export default function FoodDetailScreen() {
       </View>
 
       {food ? (
-        <FoodDetail food={food} onAdd={() => openAddToLog(food)} bottomInset={insets.bottom} />
+        <FoodDetail
+          food={food}
+          onAdd={() => openAddToLog(food)}
+          onAddToPlaylist={() => openAddToPlaylist(food)}
+          bottomInset={insets.bottom}
+        />
       ) : loading ? (
         <View style={styles.centered}>
           <ActivityIndicator />
@@ -62,6 +69,7 @@ export default function FoodDetailScreen() {
       )}
 
       {addToLogUI}
+      {addToPlaylistUI}
     </ThemedView>
   );
 }
@@ -69,10 +77,12 @@ export default function FoodDetailScreen() {
 function FoodDetail({
   food,
   onAdd,
+  onAddToPlaylist,
   bottomInset,
 }: {
   food: FoodItem;
   onAdd: () => void;
+  onAddToPlaylist: () => void;
   bottomInset: number;
 }) {
   const theme = useTheme();
@@ -164,6 +174,17 @@ function FoodDetail({
 
       <View style={[styles.footer, { paddingBottom: bottomInset + Spacing.three }]}>
         <Pressable
+          onPress={onAddToPlaylist}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${food.name} to a playlist`}
+          style={({ pressed }) => [
+            styles.playlistButton,
+            { borderColor: theme.backgroundSelected },
+            pressed && { opacity: 0.8 },
+          ]}>
+          <ThemedText type="smallBold">+ Playlist</ThemedText>
+        </Pressable>
+        <Pressable
           onPress={onAdd}
           accessibilityRole="button"
           accessibilityLabel={`Add ${food.name} to log`}
@@ -248,13 +269,24 @@ const styles = StyleSheet.create({
     marginTop: Spacing.two,
   },
   footer: {
+    flexDirection: 'row',
+    gap: Spacing.two,
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
+  playlistButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 52,
+    paddingHorizontal: Spacing.four,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
   addButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 52,

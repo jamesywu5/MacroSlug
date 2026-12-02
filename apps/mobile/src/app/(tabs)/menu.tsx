@@ -20,6 +20,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { loadFoodPreferences } from '@/features/preferences/storage';
 import type { DietaryRestrictionId } from '@/features/preferences/types';
 import { useAddToLog } from '@/hooks/use-add-to-log';
+import { useAddToPlaylist } from '@/hooks/use-add-to-playlist';
 import { useFoods } from '@/hooks/use-foods';
 import { useTheme } from '@/hooks/use-theme';
 import { defaultMealFor } from '@/lib/food/filter-foods';
@@ -32,6 +33,7 @@ export default function MenuScreen() {
   const theme = useTheme();
   const { foods, loading, error, refresh } = useFoods();
   const { openAddToLog, addToLogUI } = useAddToLog();
+  const { openAddToPlaylist, addToPlaylistUI } = useAddToPlaylist();
   const [diningHall, setDiningHall] = useState<DiningHallId | 'all'>('all');
   const [meal, setMeal] = useState<MealType>(() => defaultMealFor(new Date()));
   const [restrictions, setRestrictions] = useState<DietaryRestrictionId[]>([]);
@@ -142,6 +144,7 @@ export default function MenuScreen() {
                 router.push({ pathname: '/food/[id]', params: { id: String(food.id) } })
               }
               onAddToLog={openAddToLog}
+              onAddToPlaylist={openAddToPlaylist}
             />
           )}
           ListHeaderComponent={
@@ -175,6 +178,7 @@ export default function MenuScreen() {
       )}
 
       {addToLogUI}
+      {addToPlaylistUI}
     </ThemedView>
   );
 }

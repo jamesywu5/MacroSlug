@@ -40,11 +40,13 @@ export function FoodCard({
   restrictions = NO_RESTRICTIONS,
   onPress,
   onAddToLog,
+  onAddToPlaylist,
 }: {
   item: FoodItem;
   showHall?: boolean;
   onPress?: (item: FoodItem) => void;
   onAddToLog?: (item: FoodItem) => void;
+  onAddToPlaylist?: (item: FoodItem) => void;
   /** Dietary restrictions currently applied to the menu, for unverified-match notes. */
   restrictions?: readonly DietaryRestrictionId[];
 }) {
@@ -160,16 +162,33 @@ export function FoodCard({
         )}
       </Pressable>
 
-      {onAddToLog && (
-        <Pressable
-          onPress={() => onAddToLog(item)}
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${item.name} to log`}
-          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
-          <ThemedText type="smallBold" style={{ color: FoodColors.onAccent }}>
-            + Add to Log
-          </ThemedText>
-        </Pressable>
+      {(onAddToLog || onAddToPlaylist) && (
+        <View style={styles.actions}>
+          {onAddToLog && (
+            <Pressable
+              onPress={() => onAddToLog(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${item.name} to log`}
+              style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}>
+              <ThemedText type="smallBold" style={{ color: FoodColors.onAccent }}>
+                + Add to Log
+              </ThemedText>
+            </Pressable>
+          )}
+          {onAddToPlaylist && (
+            <Pressable
+              onPress={() => onAddToPlaylist(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Add ${item.name} to a playlist`}
+              style={({ pressed }) => [
+                styles.playlistButton,
+                { borderColor: theme.backgroundSelected },
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText type="smallBold">+ Playlist</ThemedText>
+            </Pressable>
+          )}
+        </View>
       )}
     </View>
   );
@@ -218,7 +237,20 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7,
   },
+  actions: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  playlistButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 999,
+    borderWidth: 1.5,
+  },
   addButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
