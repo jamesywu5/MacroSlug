@@ -25,8 +25,10 @@ interface DailyTotalsScreenProps {
   status: DailyLogLoadStatus;
   /** Reloads the selected day after a failed load. */
   onRetry: () => void;
-  /** The user's daily goals. `null` means no goal is set for that nutrient. */
+  /** The user's current daily goals. `null` means no goal is set for that nutrient. */
   goals: NutritionGoals;
+  /** Goals could not be loaded, so every card shows "No goal set". */
+  goalsError: boolean;
   /** The selected day, `YYYY-MM-DD`. */
   date: string;
   /** Today's local date, `YYYY-MM-DD`. */
@@ -40,19 +42,31 @@ function dayPhrase(date: string, today: string): string {
   return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : `on ${label}`;
 }
 
+/** "Today's totals", "Yesterday's totals", or "Totals for Sun, Nov 29". */
+function totalsHeading(date: string, today: string): string {
+  const label = formatDateLabel(date, today);
+  return label === 'Today' || label === 'Yesterday' ? `${label}'s totals` : `Totals for ${label}`;
+}
+
 export function DailyTotalsScreen({
   entries,
   status,
   onRetry,
   goals,
+  goalsError,
   date,
   today,
   onDateChange,
 }: DailyTotalsScreenProps) {
   const theme = useTheme();
-  const view = useMemo(() => buildDailyTotalsView(entries, goals), [entries, goals]);
+  const isPast = date !== today;
+  const view = useMemo(
+    () => buildDailyTotalsView(entries, goals, { isPast }),
+    [entries, goals, isPast],
+  );
   const foods = useMemo(() => buildLoggedFoodItems(entries), [entries]);
   const day = dayPhrase(date, today);
+  const hasAnyGoal = Object.values(goals).some((goal) => goal !== null);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -121,9 +135,25 @@ export function DailyTotalsScreen({
                     : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged ${day}`}
                 </ThemedText>
 
+                <View style={styles.totalsHeader}>
+                  <ThemedText type="smallBold" accessibilityRole="header">
+                    {totalsHeading(date, today)}
+                  </ThemedText>
+                  {isPast && hasAnyGoal && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Compared with your current goals
+                    </ThemedText>
+                  )}
+                  {goalsError && (
+                    <ThemedText type="small" themeColor="error" accessibilityLiveRegion="polite">
+                      Could not load your goals.
+                    </ThemedText>
+                  )}
+                </View>
+
                 <View style={styles.cards}>
                   {view.rows.map((row) => (
-                    <TotalCard key={row.nutrient} row={row} />
+                    <TotalCard key={row.nutrient} row={row} day={day} />
                   ))}
                 </View>
 
@@ -157,7 +187,8 @@ export function DailyTotalsScreen({
   );
 }
 
-function TotalCard({ row }: { row: DailyTotalsRow }) {
+/** `day` is "today", "yesterday", or "on Sun, Nov 29", for the accessibility label. */
+function TotalCard({ row, day }: { row: DailyTotalsRow; day: string }) {
   const theme = useTheme();
   const consumed = row.consumedText === '—' ? '—' : `${row.consumedText} ${row.unit}`;
   const goal = row.goal === null ? row.goalText : `${row.goalText} ${row.unit}`;
@@ -167,7 +198,7 @@ function TotalCard({ row }: { row: DailyTotalsRow }) {
     <View
       style={[styles.card, { backgroundColor: theme.backgroundElement }]}
       accessible
-      accessibilityLabel={`${row.label}: ${consumed} of ${goal}${
+      accessibilityLabel={`${row.label} ${day}: ${consumed} of ${goal}${
         row.remainingText ? `, ${row.remainingText}` : ''
       }`}>
       <View style={styles.cardHeader}>
@@ -238,9 +269,13 @@ const styles = StyleSheet.create({
     lineHeight: 36,
     marginBottom: Spacing.one,
   },
+  totalsHeader: {
+    gap: Spacing.half,
+    marginTop: Spacing.four,
+  },
   cards: {
     gap: Spacing.three,
-    marginTop: Spacing.four,
+    marginTop: Spacing.two,
   },
   card: {
     gap: Spacing.two,
