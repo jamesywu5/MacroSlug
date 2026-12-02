@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,7 +23,7 @@ import { useAddToLog } from '@/hooks/use-add-to-log';
 import { useAddToPlaylist } from '@/hooks/use-add-to-playlist';
 import { useFoods } from '@/hooks/use-foods';
 import { useTheme } from '@/hooks/use-theme';
-import { defaultMealFor } from '@/lib/food/filter-foods';
+import { defaultMealFor, parseDiningHall } from '@/lib/food/filter-foods';
 import { buildMenuView, loadMenuRestrictions } from '@/lib/food/menu-view';
 import { ALLERGEN_DISCLAIMER } from '@/lib/food/safety-info';
 import { DINING_HALLS, type DiningHallId, type MealType } from '@/lib/food/types';
@@ -35,6 +35,16 @@ export default function MenuScreen() {
   const { openAddToLog, addToLogUI } = useAddToLog();
   const { openAddToPlaylist, addToPlaylistUI } = useAddToPlaylist();
   const [diningHall, setDiningHall] = useState<DiningHallId | 'all'>('all');
+
+  // Opening the Menu from a dining hall card on Home passes `?hall=<id>`.
+  // Apply it, then clear it so tapping the same hall again still works.
+  const { hall: hallParam } = useLocalSearchParams<{ hall?: string }>();
+  useEffect(() => {
+    const hall = parseDiningHall(hallParam);
+    if (!hall) return;
+    setDiningHall(hall);
+    router.setParams({ hall: undefined });
+  }, [hallParam]);
   const [meal, setMeal] = useState<MealType>(() => defaultMealFor(new Date()));
   const [restrictions, setRestrictions] = useState<DietaryRestrictionId[]>([]);
   const [showAll, setShowAll] = useState(false);
