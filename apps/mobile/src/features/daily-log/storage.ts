@@ -4,4 +4,4 @@ import { createDailyLogStorage } from './storage-core';
 
 const dailyLogStorage = createDailyLogStorage(AsyncStorage);
 
-export const { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog } = dailyLogStorage;
+export const { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity } = dailyLogStorage;
