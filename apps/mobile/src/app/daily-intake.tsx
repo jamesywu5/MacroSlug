@@ -1,45 +1,65 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { DailyTotalsScreen } from '@/features/daily-log/daily-totals-screen';
+import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log/daily-totals-screen';
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
 import { loadEntriesForDate } from '@/features/daily-log/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
-// Until goal saving exists, there are no saved goals to show.
+// Showing saved goals here is S4-2.3.
 const NO_GOALS: NutritionGoals = { calories: null, protein: null, carbs: null, fat: null };
 
 export default function DailyIntakeRoute() {
   const [entries, setEntries] = useState<DailyLogEntry[]>([]);
+  const [status, setStatus] = useState<DailyLogLoadStatus>('loading');
   // A fresh visit to this screen starts on today.
   const [today, setToday] = useState(() => toLocalDateString(new Date()));
   const [selectedDate, setSelectedDate] = useState(today);
+  // Bumped by "Try again" to rerun the load for the same day.
+  const [attempt, setAttempt] = useState(0);
 
-  // Reload whenever the screen is shown, so foods logged elsewhere appear.
+  // Loads the selected day whenever the screen is shown or the day changes, so
+  // foods logged elsewhere appear. The cleanup marks a load as stale when the
+  // user moves to another day (or leaves) before it finishes, so a slow
+  // response never shows one day's foods under another day's label.
   useFocusEffect(
     useCallback(() => {
-      let active = true;
       // Refresh "today" in case the app stayed open past midnight.
       const now = toLocalDateString(new Date());
       setToday(now);
-      setSelectedDate((current) => (isFutureDate(current, now) ? now : current));
+      if (isFutureDate(selectedDate, now)) {
+        setSelectedDate(now);
+        return;
+      }
 
-      // TODO(S4-2.2): load entries for `selectedDate` instead of today.
-      loadEntriesForDate(now)
-        .then((todaysEntries) => {
-          if (active) setEntries(todaysEntries);
+      let active = true;
+      setStatus('loading');
+      loadEntriesForDate(selectedDate)
+        .then((dayEntries) => {
+          if (!active) return;
+          setEntries(dayEntries);
+          setStatus('ready');
         })
-        .catch((error: unknown) => console.warn('Could not load today’s log entries', error));
+        .catch((error: unknown) => {
+          if (!active) return;
+          console.warn(`Could not load log entries for ${selectedDate}`, error);
+          setStatus('error');
+        });
       return () => {
         active = false;
       };
-    }, []),
+      // `attempt` is a dependency only so "Try again" reruns the load.
+    }, [selectedDate, attempt]),
   );
+
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
     <DailyTotalsScreen
       entries={entries}
+      status={status}
+      onRetry={retry}
       goals={NO_GOALS}
       date={selectedDate}
       today={today}

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -11,12 +11,20 @@ import { useTheme } from '@/hooks/use-theme';
 import type { NutritionGoals } from '../nutrition-goals/types';
 import { formatDateLabel } from './date-navigation';
 import { DateNavigator } from './date-navigator';
-import type { LogEntry } from './totals';
+import type { DailyLogEntry } from './entries';
+import { buildLoggedFoodItems } from './logged-food-items';
+import { LoggedFoodList } from './logged-food-list';
 import { buildDailyTotalsView, type DailyTotalsRow } from './totals-view';
 
+/** Whether the selected day's entries are loading, failed to load, or ready. */
+export type DailyLogLoadStatus = 'loading' | 'error' | 'ready';
+
 interface DailyTotalsScreenProps {
-  /** The selected day's logged foods, as returned by GET /api/log-entries. */
-  entries: readonly LogEntry[];
+  /** The selected day's logged foods, oldest first. */
+  entries: readonly DailyLogEntry[];
+  status: DailyLogLoadStatus;
+  /** Reloads the selected day after a failed load. */
+  onRetry: () => void;
   /** The user's daily goals. `null` means no goal is set for that nutrient. */
   goals: NutritionGoals;
   /** The selected day, `YYYY-MM-DD`. */
@@ -34,6 +42,8 @@ function dayPhrase(date: string, today: string): string {
 
 export function DailyTotalsScreen({
   entries,
+  status,
+  onRetry,
   goals,
   date,
   today,
@@ -41,6 +51,7 @@ export function DailyTotalsScreen({
 }: DailyTotalsScreenProps) {
   const theme = useTheme();
   const view = useMemo(() => buildDailyTotalsView(entries, goals), [entries, goals]);
+  const foods = useMemo(() => buildLoggedFoodItems(entries), [entries]);
   const day = dayPhrase(date, today);
 
   const handleBack = () => {
@@ -78,29 +89,66 @@ export function DailyTotalsScreen({
               Daily intake
             </ThemedText>
             <DateNavigator date={date} today={today} onChange={onDateChange} />
-            <ThemedText themeColor="textSecondary">
-              {view.entryCount === 0
-                ? `No foods logged ${day}`
-                : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged ${day}`}
-            </ThemedText>
-
-            <View style={styles.cards}>
-              {view.rows.map((row) => (
-                <TotalCard key={row.nutrient} row={row} />
-              ))}
-            </View>
-
-            {view.flags.length > 0 && (
-              <View
-                style={[styles.flags, { backgroundColor: theme.backgroundElement }]}
-                accessibilityRole="summary">
-                <ThemedText type="smallBold">Some totals are incomplete</ThemedText>
-                {view.flags.map((flag) => (
-                  <ThemedText key={flag.nutrient} type="small" themeColor="textSecondary">
-                    {flag.message}
-                  </ThemedText>
-                ))}
+            {status === 'loading' && (
+              <View style={styles.status} accessibilityLiveRegion="polite">
+                <ActivityIndicator color={theme.text} accessibilityLabel="Loading this day's log" />
               </View>
+            )}
+
+            {status === 'error' && (
+              <View
+                style={[styles.status, styles.error, { backgroundColor: theme.backgroundElement }]}
+                accessibilityLiveRegion="polite">
+                <ThemedText themeColor="error">Could not load this day&apos;s log.</ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onRetry}
+                  style={({ pressed }) => [
+                    styles.retryButton,
+                    { backgroundColor: theme.backgroundSelected },
+                    pressed && styles.pressed,
+                  ]}>
+                  <ThemedText type="smallBold">Try again</ThemedText>
+                </Pressable>
+              </View>
+            )}
+
+            {status === 'ready' && (
+              <>
+                <ThemedText themeColor="textSecondary">
+                  {view.entryCount === 0
+                    ? `No foods logged ${day}`
+                    : `${view.entryCount} ${view.entryCount === 1 ? 'food' : 'foods'} logged ${day}`}
+                </ThemedText>
+
+                <View style={styles.cards}>
+                  {view.rows.map((row) => (
+                    <TotalCard key={row.nutrient} row={row} />
+                  ))}
+                </View>
+
+                {view.flags.length > 0 && (
+                  <View
+                    style={[styles.flags, { backgroundColor: theme.backgroundElement }]}
+                    accessibilityRole="summary">
+                    <ThemedText type="smallBold">Some totals are incomplete</ThemedText>
+                    {view.flags.map((flag) => (
+                      <ThemedText key={flag.nutrient} type="small" themeColor="textSecondary">
+                        {flag.message}
+                      </ThemedText>
+                    ))}
+                  </View>
+                )}
+
+                {foods.length > 0 && (
+                  <View style={styles.foods}>
+                    <ThemedText type="smallBold" accessibilityRole="header">
+                      Foods logged
+                    </ThemedText>
+                    <LoggedFoodList items={foods} />
+                  </View>
+                )}
+              </>
             )}
           </ScrollView>
         </View>
@@ -228,6 +276,26 @@ const styles = StyleSheet.create({
     marginTop: Spacing.three,
     padding: Spacing.three,
     borderRadius: Spacing.three,
+  },
+  status: {
+    alignItems: 'center',
+    gap: Spacing.three,
+    marginTop: Spacing.four,
+    padding: Spacing.three,
+  },
+  error: {
+    borderRadius: Spacing.three,
+  },
+  retryButton: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.four,
+    borderRadius: Spacing.three,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  foods: {
+    gap: Spacing.two,
+    marginTop: Spacing.four,
   },
   pressed: {
     opacity: 0.7,
