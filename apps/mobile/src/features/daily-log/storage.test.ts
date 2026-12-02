@@ -89,6 +89,15 @@ test('S3-4.1 edits are serialized with other log writes', async () => {
   assert.deepEqual(entries.map((entry) => entry.serving_quantity), [2, 1]);
 });
 
+test('S3-4.1 reloading the day during an edit returns the saved quantity', async () => {
+  const { log } = setup();
+  const entry = await log.addFoodToLog(food(1, 'Rice'), 1);
+  const saving = log.updateEntryQuantity(entry.id, 2);
+  const [updated, entries] = await Promise.all([saving, log.loadEntriesForDate(entry.consumption_date)]);
+  assert.deepEqual(entries, [updated]);
+  assert.equal(entries[0].serving_quantity, 2);
+});
+
 test('S3-1.4 add-to-log flow: add, reload, confirm, and total', async () => {
   const { log } = setup();
 

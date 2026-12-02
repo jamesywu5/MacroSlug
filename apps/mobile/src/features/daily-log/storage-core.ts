@@ -64,6 +64,8 @@ export function createDailyLogStorage(
   async function loadEntriesForDate(
     date: string = toLocalDateString(now()),
   ): Promise<DailyLogEntry[]> {
+    // A date change or refocus during a save should show the saved quantity.
+    await queue;
     const all = await loadAllEntries();
     return all
       .filter((e) => e.consumption_date === date)
