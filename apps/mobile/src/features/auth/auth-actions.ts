@@ -23,6 +23,20 @@ export function requirePublicConfig(url: string | undefined, key: string | undef
   if (key.startsWith('sb_secret_')) throw new Error('Use the Supabase publishable key for the app.');
   return { url, key };
 }
+
+/** Prefer Google's given name. Supabase usually supplies only a full display name. */
+export function getGreetingName(metadata?: Record<string, unknown>): string {
+  const givenName = metadata?.given_name;
+  if (typeof givenName === 'string' && givenName.trim()) return givenName.trim();
+
+  for (const value of [metadata?.full_name, metadata?.name]) {
+    if (typeof value !== 'string') continue;
+    const firstWord = value.trim().split(/\s+/, 1)[0];
+    if (firstWord) return firstWord;
+  }
+  return 'Slug';
+}
+
 export function watchAuthSession(
   auth: SupabaseClient['auth'],
   onSession: (session: Session | null) => void,
