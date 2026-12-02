@@ -133,6 +133,7 @@ export default function HomeScreen({
             <PhotoCard
               height={216}
               image={hall.image}
+              imagePosition={hall.focus}
               fallbackColor={hall.fallbackColor}
               onPress={() => onOpenDiningHall?.(hall.id)}
               accessibilityLabel={`${hall.name} dining hall`}

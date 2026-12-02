@@ -1,12 +1,15 @@
+import { Image, type ImageContentPosition, type ImageProps } from 'expo-image'
 import { ReactNode } from 'react'
-import { Image, ImageSourcePropType, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { colors, radius } from './theme'
 
 type Props = {
-  image?: ImageSourcePropType
+  image?: ImageProps['source']
   /** Shown behind the content when no image is provided yet. */
   fallbackColor?: string
+  /** Which part of the photo to keep in view when it's cropped to fit, e.g. { top: '60%', left: '50%' }. */
+  imagePosition?: ImageContentPosition
   height: number
   onPress?: () => void
   accessibilityLabel?: string
@@ -26,10 +29,19 @@ type Props = {
  * can contain its own buttons. (On web, a button inside a button is invalid
  * HTML and breaks the page.)
  */
-export default function PhotoCard({ image, fallbackColor = '#3A3F5C', height, onPress, accessibilityLabel, accessibilityHint, children }: Props) {
+export default function PhotoCard({ image, fallbackColor = '#3A3F5C', imagePosition = 'center', height, onPress, accessibilityLabel, accessibilityHint, children }: Props) {
   return (
     <View style={[styles.card, { height, backgroundColor: fallbackColor }]}>
-      {image && <Image source={image} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+      {image && (
+        <Image
+          source={image}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          contentPosition={imagePosition}
+          transition={150}
+          accessible={false}
+        />
+      )}
       <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100" pointerEvents="none">
         <Defs>
           <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
