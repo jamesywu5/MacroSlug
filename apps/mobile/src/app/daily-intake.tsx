@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log/daily-totals-screen';
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
-import { loadEntriesForDate } from '@/features/daily-log/storage';
+import { loadEntriesForDate, updateEntryQuantity } from '@/features/daily-log/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
 // Showing saved goals here is S4-2.3.
@@ -55,6 +55,11 @@ export default function DailyIntakeRoute() {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
+  const saveQuantity = useCallback(async (id: string, quantity: number) => {
+    const updated = await updateEntryQuantity(id, quantity);
+    setEntries((current) => current.map((entry) => entry.id === id ? updated : entry));
+  }, []);
+
   return (
     <DailyTotalsScreen
       entries={entries}
@@ -64,6 +69,7 @@ export default function DailyIntakeRoute() {
       date={selectedDate}
       today={today}
       onDateChange={setSelectedDate}
+      onSaveQuantity={saveQuantity}
     />
   );
 }

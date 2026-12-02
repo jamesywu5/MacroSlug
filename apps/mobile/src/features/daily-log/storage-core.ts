@@ -34,9 +34,7 @@ function defaultId(): string {
 }
 
 /**
- * Saves the daily log on the device. The app has no sign-in yet, so it can't
- * call `POST /api/log-entries`; entries use the same fields as James' PR so they can be
- * sent there later.
+ * Saves the daily log on the device. Account synchronization is not wired up yet.
  */
 export function createDailyLogStorage(
   storage: KeyValueStorage,
@@ -124,7 +122,24 @@ export function createDailyLogStorage(
     return save;
   }
 
-  return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog };
+  /** Update only the quantity of one existing entry, serialized with other writes. */
+  function updateEntryQuantity(id: string, quantity: number): Promise<DailyLogEntry> {
+    const save = queue.then(async () => {
+      if (!isValidServingQuantity(quantity)) throw new RangeError('Invalid serving quantity');
+      const existing = await loadAllEntries();
+      const index = existing.findIndex((entry) => entry.id === id);
+      if (index < 0) throw new Error('Log entry not found');
+      const updated = { ...existing[index], serving_quantity: quantity };
+      const next = [...existing];
+      next[index] = updated;
+      await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify(next));
+      return updated;
+    });
+    queue = save.catch(() => undefined);
+    return save;
+  }
+
+  return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity };
 }
 
 export type DailyLogStorage = ReturnType<typeof createDailyLogStorage>;

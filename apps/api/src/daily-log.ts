@@ -72,3 +72,27 @@ dailyLogRouter.get("/", async (req, res) => {
   }
   res.json({ entries: data });
 });
+
+// RLS scopes the update to the user associated with the bearer token.
+dailyLogRouter.patch("/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  const quantity = req.body?.serving_quantity;
+  if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(id) ||
+      typeof quantity !== "number" || !Number.isFinite(quantity) ||
+      quantity < 0.5 || quantity > 10 || !Number.isInteger(quantity * 2) ||
+      Object.keys(req.body).some((key) => key !== "serving_quantity")) {
+    res.status(400).json({ error: "Invalid entry ID or serving quantity" });
+    return;
+  }
+  const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries")
+    .update({ serving_quantity: quantity }).eq("id", id).select().maybeSingle();
+  if (error) {
+    res.status(500).json({ error: "Unable to update log entry" });
+    return;
+  }
+  if (!data) {
+    res.status(404).json({ error: "Log entry not found" });
+    return;
+  }
+  res.json({ entry: data });
+});
