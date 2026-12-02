@@ -1,18 +1,45 @@
 import { ImageSourcePropType } from 'react-native'
 
+import type { DiningHallId } from '@/lib/food/types'
+
 export type DiningHall = {
-  id: string
+  /** Same id the Menu tab filters by, so tapping a card opens that hall's menu. */
+  id: DiningHallId
   name: string
-  /** Export the photo from Figma into assets/images/home/ and set it here, e.g. require('@/assets/images/home/rcc-oakes.jpg') */
-  image?: ImageSourcePropType
+  image: ImageSourcePropType
+  /** Shown while the photo loads. */
   fallbackColor: string
 }
 
-// TODO: replace with a Supabase query once the S1-2 data layer endpoints are done.
 export const DINING_HALLS: DiningHall[] = [
-  { id: 'rcc-oakes', name: 'RCC / Oakes', fallbackColor: '#3E4470' },
-  { id: 'cowell-stevenson', name: 'Cowell / Stevenson', fallbackColor: '#4F5A3A' },
-  { id: 'crown-merrill', name: 'Crown / Merrill', fallbackColor: '#5A4A3A' },
-  { id: 'porter-kresge', name: 'Porter / Kresge', fallbackColor: '#3A5458' },
-  { id: 'nine-jrl', name: 'College Nine / John R. Lewis', fallbackColor: '#53405E' },
+  {
+    id: 'Oakes/RCC',
+    name: 'RCC / Oakes',
+    image: require('@/assets/images/home/oakes-rcc.jpg'),
+    fallbackColor: '#3E4470',
+  },
+  {
+    id: 'Cowell/Stevenson',
+    name: 'Cowell / Stevenson',
+    image: require('@/assets/images/home/cowell-stevenson.jpg'),
+    fallbackColor: '#4F5A3A',
+  },
+  {
+    id: 'Crown/Merrill',
+    name: 'Crown / Merrill',
+    image: require('@/assets/images/home/crown-merrill.jpg'),
+    fallbackColor: '#5A4A3A',
+  },
+  {
+    id: 'Porter/Kresge',
+    name: 'Porter / Kresge',
+    image: require('@/assets/images/home/porter-kresge.jpg'),
+    fallbackColor: '#3A5458',
+  },
+  {
+    id: 'Nine/Ten',
+    name: 'College Nine / John R. Lewis',
+    image: require('@/assets/images/home/nine-jrl.jpg'),
+    fallbackColor: '#53405E',
+  },
 ]
