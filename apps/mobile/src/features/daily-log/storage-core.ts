@@ -1,6 +1,18 @@
 import type { FoodItem } from '../../lib/food/types';
 
-import { createLogEntry, sanitizeLogEntry, toLocalDateString, type DailyLogEntry } from './entries';
+import {
+  createLogEntry,
+  isValidServingQuantity,
+  sanitizeLogEntry,
+  toLocalDateString,
+  type DailyLogEntry,
+} from './entries';
+
+/** A saved food with its own nutrition snapshot, such as a meal playlist item. */
+export type LoggableItem = Pick<
+  DailyLogEntry,
+  'food_name' | 'serving_quantity' | 'calories' | 'protein' | 'carbohydrate' | 'fat' | 'source_food_id'
+>;
 
 /** Versioned so a future change to the entry shape can migrate old data. */
 export const STORAGE_KEY_DAILY_LOG = 'macroslug.daily-log.v1';
@@ -22,9 +34,7 @@ function defaultId(): string {
 }
 
 /**
- * Saves the daily log on the device. The app has no sign-in yet, so it can't
- * call `POST /api/log-entries`; entries use the same fields as James' PR so they can be
- * sent there later.
+ * Saves the daily log on the device. Account synchronization is not wired up yet.
  */
 export function createDailyLogStorage(
   storage: KeyValueStorage,
@@ -54,6 +64,8 @@ export function createDailyLogStorage(
   async function loadEntriesForDate(
     date: string = toLocalDateString(now()),
   ): Promise<DailyLogEntry[]> {
+    // A date change or refocus should include any pending log changes.
+    await queue;
     const all = await loadAllEntries();
     return all
       .filter((e) => e.consumption_date === date)
@@ -76,7 +88,73 @@ export function createDailyLogStorage(
     return save;
   }
 
-  return { loadAllEntries, loadEntriesForDate, addFoodToLog };
+  /**
+   * Logs several saved foods for today in one save, e.g. a whole meal
+   * playlist (S3-3). Each item keeps its own nutrition snapshot. Returns the
+   * saved entries.
+   *
+   * @throws RangeError if any quantity is invalid; nothing is saved.
+   */
+  function addItemsToLog(items: readonly LoggableItem[]): Promise<DailyLogEntry[]> {
+    const save = queue.then(async () => {
+      const at = now();
+      const entries = items.map((item) => {
+        if (!isValidServingQuantity(item.serving_quantity)) {
+          throw new RangeError(`Invalid serving_quantity ${String(item.serving_quantity)}`);
+        }
+        return {
+          id: makeId(),
+          food_name: item.food_name.trim() || 'Unnamed item',
+          serving_quantity: item.serving_quantity,
+          consumption_date: toLocalDateString(at),
+          calories: item.calories,
+          protein: item.protein,
+          carbohydrate: item.carbohydrate,
+          fat: item.fat,
+          created_at: at.toISOString(),
+          source_food_id: item.source_food_id,
+        } satisfies DailyLogEntry;
+      });
+      if (entries.length === 0) return entries;
+      const existing = await loadAllEntries();
+      await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify([...existing, ...entries]));
+      return entries;
+    });
+    queue = save.catch(() => undefined);
+    return save;
+  }
+
+  /** Update only the quantity of one existing entry, serialized with other writes. */
+  function updateEntryQuantity(id: string, quantity: number): Promise<DailyLogEntry> {
+    const save = queue.then(async () => {
+      if (!isValidServingQuantity(quantity)) throw new RangeError('Invalid serving quantity');
+      const existing = await loadAllEntries();
+      const index = existing.findIndex((entry) => entry.id === id);
+      if (index < 0) throw new Error('Log entry not found');
+      const updated = { ...existing[index], serving_quantity: quantity };
+      const next = [...existing];
+      next[index] = updated;
+      await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify(next));
+      return updated;
+    });
+    queue = save.catch(() => undefined);
+    return save;
+  }
+
+  /** Remove one entry by ID. A repeated removal does not write again. */
+  function removeLogEntry(id: string): Promise<void> {
+    const removal = queue.then(async () => {
+      const existing = await loadAllEntries();
+      const remaining = existing.filter((entry) => entry.id !== id);
+      if (remaining.length !== existing.length) {
+        await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify(remaining));
+      }
+    });
+    queue = removal.catch(() => undefined);
+    return removal;
+  }
+
+  return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity, removeLogEntry };
 }
 
 export type DailyLogStorage = ReturnType<typeof createDailyLogStorage>;

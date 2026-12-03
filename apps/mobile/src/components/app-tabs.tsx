@@ -29,9 +29,10 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="explore">
-        <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="playlists">
+        <NativeTabs.Trigger.Label>Playlists</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
+          sf="music.note.list"
           src={require('@/assets/images/tabIcons/explore.png')}
           renderingMode="template"
         />

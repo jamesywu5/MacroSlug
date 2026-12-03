@@ -57,6 +57,90 @@ function setup(start = new Date(2026, 10, 23, 12, 0)) {
   };
 }
 
+test('S3-4.2 removes only the selected duplicate and persists updated totals for that date', async () => {
+  const { storage, log, setTime } = setup();
+  const removed = await log.addFoodToLog(food(1, 'Rice'), 2);
+  const kept = await log.addFoodToLog(food(1, 'Rice'), 0.5);
+  setTime(new Date(2026, 10, 24, 12));
+  const otherDay = await log.addFoodToLog(food(2, 'Beans'), 1);
+
+  await log.removeLogEntry(removed.id);
+
+  const reopened = createDailyLogStorage(storage);
+  const entries = await reopened.loadEntriesForDate(removed.consumption_date);
+  assert.deepEqual(entries, [kept]);
+  assert.equal(calculateDailyTotals(entries).calories.amount, 100);
+  assert.deepEqual(await reopened.loadEntriesForDate(otherDay.consumption_date), [otherDay]);
+
+  await reopened.removeLogEntry(kept.id);
+  assert.deepEqual(await reopened.loadEntriesForDate(removed.consumption_date), []);
+});
+
+test('S3-4.2 a failed deletion preserves the entry and can be retried', async () => {
+  const { log, storage } = setup();
+  const entry = await log.addFoodToLog(food(1, 'Rice'), 1);
+  storage.setError = new Error('disk full');
+
+  await assert.rejects(log.removeLogEntry(entry.id), /disk full/);
+  assert.deepEqual(await log.loadEntriesForDate(), [entry]);
+
+  storage.setError = undefined;
+  await log.removeLogEntry(entry.id);
+  storage.setError = new Error('An absent entry should not trigger a write');
+  await log.removeLogEntry(entry.id);
+  assert.deepEqual(await log.loadEntriesForDate(), []);
+});
+
+test('S3-4.2 a deletion and another log write both persist before the day reloads', async () => {
+  const { log } = setup();
+  const removed = await log.addFoodToLog(food(1, 'Rice'), 1);
+  const removal = log.removeLogEntry(removed.id);
+  const addition = log.addFoodToLog(food(2, 'Beans'), 1);
+  const [, added, entries] = await Promise.all([removal, addition, log.loadEntriesForDate()]);
+  assert.deepEqual(entries, [added]);
+});
+
+test('S3-4.1 edit persists the selected entry and updates totals without changing other fields', async () => {
+  const { storage, log } = setup();
+  const first = await log.addFoodToLog(food(1, 'Rice'), 1);
+  const second = await log.addFoodToLog(food(2, 'Beans'), 1);
+  const updated = await log.updateEntryQuantity(first.id, 2.5);
+  assert.deepEqual(updated, { ...first, serving_quantity: 2.5 });
+  const reopened = createDailyLogStorage(storage);
+  const entries = await reopened.loadEntriesForDate(first.consumption_date);
+  assert.deepEqual(entries, [updated, second]);
+  assert.equal(calculateDailyTotals(entries).calories.amount, 700);
+});
+
+test('S3-4.1 invalid or missing edits and failed writes leave existing entries unchanged', async () => {
+  const { storage, log } = setup();
+  const entry = await log.addFoodToLog(food(1, 'Rice'), 1);
+  for (const value of [0, 0.25, 10.5, NaN]) await assert.rejects(log.updateEntryQuantity(entry.id, value), RangeError);
+  await assert.rejects(log.updateEntryQuantity('missing', 2), /not found/);
+  storage.setError = new Error('disk full');
+  await assert.rejects(log.updateEntryQuantity(entry.id, 2), /disk full/);
+  storage.setError = undefined;
+  assert.deepEqual(await log.loadAllEntries(), [entry]);
+  assert.equal((await log.updateEntryQuantity(entry.id, 3)).serving_quantity, 3);
+});
+
+test('S3-4.1 edits are serialized with other log writes', async () => {
+  const { log } = setup();
+  const first = await log.addFoodToLog(food(1, 'Rice'), 1);
+  await Promise.all([log.updateEntryQuantity(first.id, 2), log.addFoodToLog(food(2, 'Beans'), 1)]);
+  const entries = await log.loadAllEntries();
+  assert.deepEqual(entries.map((entry) => entry.serving_quantity), [2, 1]);
+});
+
+test('S3-4.1 reloading the day during an edit returns the saved quantity', async () => {
+  const { log } = setup();
+  const entry = await log.addFoodToLog(food(1, 'Rice'), 1);
+  const saving = log.updateEntryQuantity(entry.id, 2);
+  const [updated, entries] = await Promise.all([saving, log.loadEntriesForDate(entry.consumption_date)]);
+  assert.deepEqual(entries, [updated]);
+  assert.equal(entries[0].serving_quantity, 2);
+});
+
 test('S3-1.4 add-to-log flow: add, reload, confirm, and total', async () => {
   const { log } = setup();
 

@@ -67,6 +67,29 @@ test("S3-1.2 daily log API and storage", async (t) => {
       assert.equal(other.status, 200);
       assert.deepEqual((await other.json()).entries, []);
     });
+    await t.test("S3-4.1 updates the owner's quantity and preserves the other fields", async () => {
+      const before = (await (await fetch(`${endpoint}?date=2026-11-17`, { headers })).json()).entries[0];
+      const response = await fetch(`${endpoint}/${id}`, { method: "PATCH", headers, body: JSON.stringify({ serving_quantity: 2.5 }) });
+      assert.equal(response.status, 200);
+      const updated = (await response.json()).entry;
+      assert.equal(Number(updated.serving_quantity), 2.5);
+      assert.deepEqual({ ...updated, serving_quantity: before.serving_quantity }, before);
+      const read = await fetch(`${endpoint}?date=2026-11-17`, { headers });
+      assert.equal(Number((await read.json()).entries[0].serving_quantity), 2.5);
+    });
+    await t.test("S3-4.1 rejects invalid edits and other users cannot update the entry", async () => {
+      const patch = (path: string, body: object, auth = headers.Authorization) => fetch(`${endpoint}/${path}`, {
+        method: "PATCH", headers: { ...headers, Authorization: auth }, body: JSON.stringify(body),
+      });
+      for (const quantity of [0, 0.25, 10.5, "2"]) {
+        assert.equal((await patch(String(id), { serving_quantity: quantity })).status, 400);
+      }
+      assert.equal((await patch('invalid', { serving_quantity: 2 })).status, 400);
+      assert.equal((await patch(String(id), { serving_quantity: 2, food_name: 'changed' })).status, 400);
+      assert.equal((await patch(String(id), { serving_quantity: 2 }, `Bearer ${tokens[1]}`)).status, 404);
+      assert.equal((await patch(String(id), { serving_quantity: 2 }, 'Bearer invalid')).status, 401);
+      assert.equal(Number((await (await fetch(`${endpoint}?date=2026-11-17`, { headers })).json()).entries[0].serving_quantity), 2.5);
+    });
     await t.test("S3-1.2 preserves snapshots and distinguishes unknown from zero", async () => {
       const food = await admin.from("food_db").insert({ dining_hall: "Test", meal_type: "Lunch", name: "Rice", calories: 100, scraped_at: new Date().toISOString() }).select().single();
       assert.ifError(food.error);
@@ -77,6 +100,26 @@ test("S3-1.2 daily log API and storage", async (t) => {
       assert.equal(saved.protein, 0);
       assert.equal(saved.carbohydrate, null);
       assert.equal(saved.fat, null);
+    });
+    await t.test("S3-4.2 only the owner can delete an entry and the deletion persists", async () => {
+      const created = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...entry, food_name: "Beans" }),
+      });
+      assert.equal(created.status, 201);
+      const keptId = (await created.json()).entry.id;
+      const target = `${endpoint}/${id}`;
+      const other = await fetch(target, { method: "DELETE", headers: { Authorization: `Bearer ${tokens[1]}` } });
+      assert.equal(other.status, 404);
+
+      const removed = await fetch(target, { method: "DELETE", headers });
+      assert.equal(removed.status, 204);
+      assert.equal((await fetch(target, { method: "DELETE", headers })).status, 404);
+
+      const read = await fetch(`${endpoint}?date=${entry.consumption_date}`, { headers });
+      assert.equal(read.status, 200);
+      assert.deepEqual((await read.json()).entries.map((row: { id: number }) => row.id), [keptId]);
     });
   } finally {
     server.close();

@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log/daily-totals-screen';
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
-import { loadEntriesForDate } from '@/features/daily-log/storage';
+import { loadEntriesForDate, removeLogEntry, updateEntryQuantity } from '@/features/daily-log/storage';
 import { loadNutritionGoals } from '@/features/nutrition-goals/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
@@ -82,6 +82,16 @@ export default function DailyIntakeRoute() {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
+  const saveQuantity = useCallback(async (id: string, quantity: number) => {
+    const updated = await updateEntryQuantity(id, quantity);
+    setEntries((current) => current.map((entry) => entry.id === id ? updated : entry));
+  }, []);
+
+  const removeEntry = useCallback(async (id: string) => {
+    await removeLogEntry(id);
+    setEntries((current) => current.filter((entry) => entry.id !== id));
+  }, []);
+
   return (
     <DailyTotalsScreen
       entries={entries}
@@ -92,6 +102,8 @@ export default function DailyIntakeRoute() {
       date={selectedDate}
       today={today}
       onDateChange={setSelectedDate}
+      onSaveQuantity={saveQuantity}
+      onRemoveEntry={removeEntry}
     />
   );
 }

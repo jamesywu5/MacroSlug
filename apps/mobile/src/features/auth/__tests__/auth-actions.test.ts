@@ -1,6 +1,22 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
-import { requirePublicConfig, signInWithGoogle, signOut, watchAuthSession } from '../auth-actions';
+import { getGreetingName, requirePublicConfig, signInWithGoogle, signOut, watchAuthSession } from '../auth-actions';
+
+describe('Home greeting', () => {
+  it('keeps the supplied given name, including compound names', () => {
+    expect(getGreetingName({ given_name: '  Mary Anne  ', full_name: 'Mary Anne Rivera' })).toBe('Mary Anne');
+  });
+
+  it('uses the first word of the display name when a given name is missing', () => {
+    expect(getGreetingName({ full_name: '  James   Wu ' })).toBe('James');
+    expect(getGreetingName({ full_name: 42, name: 'Diana Rivera' })).toBe('Diana');
+  });
+
+  it('defaults to Slug without a signed-in profile name', () => {
+    expect(getGreetingName()).toBe('Slug');
+    expect(getGreetingName({ given_name: ' ', full_name: '', email: 'student@example.com' })).toBe('Slug');
+  });
+});
 
 describe('S4-1.2 Google sign-in', () => {
   it('S4-1.2 starts Google sign-in and returns to settings', async () => {
