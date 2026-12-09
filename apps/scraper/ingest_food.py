@@ -1,4 +1,4 @@
-import json, os
+import json, os, sys
 from datetime import datetime
 from supabase import create_client, Client
 from dotenv import load_dotenv
@@ -44,13 +44,13 @@ for dh_id, meals in menu_json.items():
 
 if rows:
     try:
-        # Clear existing data before inserting new data
-        supabase.table("food_db").delete().neq("id", 0).execute()
-        print("✓ Cleared existing data from food_db")
-        
-        # Insert into main food_db table
+        # Insert new data first, so a failure never leaves the table empty
         response = supabase.table("food_db").insert(rows).execute()
         print(f"✓ Successfully inserted {len(rows)} rows into food_db")
+
+        # Then remove rows from previous scrapes (anything not from this run)
+        supabase.table("food_db").delete().neq("scraped_at", scraped_time).execute()
+        print("✓ Cleared old rows from food_db")
         
         # Insert raw JSON into food_json table for backup
         raw_json_row = {
@@ -62,5 +62,6 @@ if rows:
         
     except Exception as e:
         print(f"✗ Error: {e}")
+        sys.exit(1)  # non-zero exit so a scheduled job shows as failed
 else:
     print("No rows to insert.")
