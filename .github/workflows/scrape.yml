@@ -1,0 +1,36 @@
+name: Scrape dining menus
+
+on:
+  schedule:
+    # Every day at 14:00 UTC = 6:00 AM Pacific (7:00 AM during daylight saving)
+    - cron: "0 14 * * *"
+  workflow_dispatch: # adds a manual "Run workflow" button in the Actions tab
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/scraper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install aiohttp beautifulsoup4 lxml supabase python-dotenv
+
+      - name: Scrape menus
+        run: python web_scraper.py
+        env:
+          # The UCSC nutrition site's certificate failed verification locally.
+          # The scraper only reads public menu pages.
+          SCRAPER_INSECURE_SSL: "1"
+
+      - name: Load into Supabase
+        run: python ingest_food.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
