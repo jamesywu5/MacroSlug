@@ -9,7 +9,7 @@ const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const anonKey = process.env.SUPABASE_ANON_KEY;
 
-test("daily log accepts browser preflight from the configured web origin", async () => {
+test("the menu and daily log allow requests from the configured web origin", async () => {
   const previous = process.env.API_ALLOWED_ORIGINS;
   process.env.API_ALLOWED_ORIGINS = "https://web.example.test";
   const server = app.listen(0, "127.0.0.1");
@@ -17,8 +17,8 @@ test("daily log accepts browser preflight from the configured web origin", async
     await once(server, "listening");
     const address = server.address();
     assert.ok(address && typeof address !== "string");
-    const url = `http://127.0.0.1:${address.port}/api/log-entries/batch`;
-    const preflight = (origin: string) => fetch(url, {
+    const base = `http://127.0.0.1:${address.port}/api`;
+    const preflight = (path: string, origin: string) => fetch(`${base}/${path}`, {
       method: "OPTIONS",
       headers: {
         Origin: origin,
@@ -26,12 +26,15 @@ test("daily log accepts browser preflight from the configured web origin", async
         "Access-Control-Request-Headers": "authorization,content-type",
       },
     });
-    const response = await preflight("https://web.example.test");
+    const response = await preflight("log-entries/batch", "https://web.example.test");
     assert.equal(response.status, 204);
     assert.equal(response.headers.get("access-control-allow-origin"), "https://web.example.test");
     assert.match(response.headers.get("access-control-allow-headers") ?? "", /authorization/i);
-    const denied = await preflight("https://other.example.test");
+    const denied = await preflight("log-entries/batch", "https://other.example.test");
     assert.equal(denied.headers.get("access-control-allow-origin"), null);
+    const menu = await preflight("foods", "https://web.example.test");
+    assert.equal(menu.status, 204);
+    assert.equal(menu.headers.get("access-control-allow-origin"), "https://web.example.test");
   } finally {
     server.close();
     if (previous === undefined) delete process.env.API_ALLOWED_ORIGINS;
