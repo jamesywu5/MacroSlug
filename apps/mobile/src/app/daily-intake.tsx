@@ -5,9 +5,10 @@ import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
 import { loadEntriesForDate, removeLogEntry, updateEntryQuantity } from '@/features/daily-log/storage';
+import { loadNutritionGoals } from '@/features/nutrition-goals/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
-// Showing saved goals here is S4-2.3.
+// Shown until saved goals load, and if they fail to load.
 const NO_GOALS: NutritionGoals = { calories: null, protein: null, carbs: null, fat: null };
 
 export default function DailyIntakeRoute() {
@@ -18,6 +19,32 @@ export default function DailyIntakeRoute() {
   const [selectedDate, setSelectedDate] = useState(today);
   // Bumped by "Try again" to rerun the load for the same day.
   const [attempt, setAttempt] = useState(0);
+  // The current goals apply to every day; past goals are not stored.
+  const [goals, setGoals] = useState<NutritionGoals>(NO_GOALS);
+  const [goalsError, setGoalsError] = useState(false);
+
+  // Reload goals whenever the screen is shown, so changes made in Settings
+  // appear on return. Changing the selected day does not reload them.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadNutritionGoals()
+        .then((stored) => {
+          if (!active) return;
+          setGoals(stored.goals);
+          setGoalsError(false);
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          console.warn('Could not load nutrition goals', error);
+          setGoals(NO_GOALS);
+          setGoalsError(true);
+        });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   // Loads the selected day whenever the screen is shown or the day changes, so
   // foods logged elsewhere appear. The cleanup marks a load as stale when the
@@ -70,7 +97,8 @@ export default function DailyIntakeRoute() {
       entries={entries}
       status={status}
       onRetry={retry}
-      goals={NO_GOALS}
+      goals={goals}
+      goalsError={goalsError}
       date={selectedDate}
       today={today}
       onDateChange={setSelectedDate}

@@ -17,7 +17,10 @@ export interface DailyTotalsRow {
   consumedText: string;
   goal: number | null;
   goalText: string;
-  /** For example "500 left", "At most 20 left", "12+ over". `null` when it cannot be worked out. */
+  /**
+   * For example "500 left", "At most 20 left", "12+ over". On a past day, "500 under",
+   * "At most 20 under", or "Goal met". `null` when it cannot be worked out.
+   */
   remainingText: string | null;
   /** Consumed ÷ goal, clamped to 0–1, for a progress bar. `null` when there is nothing to draw. */
   progress: number | null;
@@ -38,6 +41,11 @@ const ROW_META: Record<Nutrient, { label: string; unit: string; goalKey: Nutriti
   fat: { label: 'Fat', unit: 'g', goalKey: 'fat' },
 };
 
+export interface DailyTotalsViewOptions {
+  /** The day is over, so remaining amounts read as "under" instead of "left". Defaults to `false`. */
+  isPast?: boolean;
+}
+
 function roundToTenth(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -46,12 +54,14 @@ function roundToTenth(value: number): number {
  * Builds what the Daily Intake screen shows: each nutrient's consumed total next to the
  * user's goal. Unknown nutrition values are never treated as 0, so when some foods are
  * missing data the consumed amount is a lower bound and the remaining text says so.
+ * Pass `{ isPast: true }` for an earlier day so the text describes a finished day.
  *
  * @throws RangeError if an entry's `serving_quantity` is not a finite number above 0.
  */
 export function buildDailyTotalsView(
   entries: readonly LogEntry[],
   goals: NutritionGoals,
+  { isPast = false }: DailyTotalsViewOptions = {},
 ): DailyTotalsView {
   const totals = calculateDailyTotals(entries);
 
@@ -76,10 +86,15 @@ export function buildDailyTotalsView(
     const difference = roundToTenth(Math.abs(goal - amount));
     const status: GoalStatus = amount < goal ? 'under' : amount === goal ? 'met' : 'over';
     let remainingText: string;
+    const short = isPast ? 'under' : 'left';
     if (status === 'under') {
-      remainingText = partial ? `At most ${difference} left` : `${difference} left`;
+      remainingText = partial ? `At most ${difference} ${short}` : `${difference} ${short}`;
+    } else if (partial) {
+      remainingText = `${difference}+ over`;
+    } else if (status === 'met') {
+      remainingText = isPast ? 'Goal met' : '0 left';
     } else {
-      remainingText = partial ? `${difference}+ over` : status === 'met' ? '0 left' : `${difference} over`;
+      remainingText = `${difference} over`;
     }
     const progress = goal > 0 ? Math.min(1, Math.max(0, amount / goal)) : null;
 
