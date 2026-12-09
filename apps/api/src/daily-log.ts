@@ -13,6 +13,25 @@ function validEntryId(value: string): boolean {
   return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
 }
 
+const localOrigins = "http://localhost:8081,http://127.0.0.1:8081";
+
+// Web sign-in may run on a different origin from the API.
+dailyLogRouter.use((req, res, next) => {
+  res.vary("Origin");
+  const origin = req.get("Origin");
+  const allowed = (process.env.API_ALLOWED_ORIGINS ?? localOrigins).split(",").map((value) => value.trim());
+  if (origin && allowed.includes(origin)) {
+    res.set("Access-Control-Allow-Origin", origin);
+    if (req.method === "OPTIONS") {
+      res.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+      res.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.status(204).end();
+      return;
+    }
+  }
+  next();
+});
+
 dailyLogRouter.use(async (req, res, next) => {
   const match = /^Bearer (\S+)$/i.exec(req.header("authorization") ?? "");
   if (!match) {
@@ -42,20 +61,29 @@ dailyLogRouter.use(async (req, res, next) => {
   }
 });
 
-dailyLogRouter.post("/", async (req, res) => {
-  const body = req.body;
+function parseEntry(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const body = value as Record<string, unknown>;
   const nutrients = ["calories", "protein", "carbohydrate", "fat"] as const;
-  if (!body || typeof body !== "object" || typeof body.food_name !== "string" || !body.food_name.trim() ||
+  if (typeof body.food_name !== "string" || !body.food_name.trim() ||
       typeof body.serving_quantity !== "number" || !Number.isFinite(body.serving_quantity) || body.serving_quantity <= 0 ||
       !validDate(body.consumption_date) ||
-      nutrients.some((name) => body[name] != null && (typeof body[name] !== "number" || !Number.isFinite(body[name]) || body[name] < 0))) {
-    res.status(400).json({ error: "Invalid log entry" });
-    return;
-  }
-  const entry = {
+      nutrients.some((name) => {
+        const amount = body[name];
+        return amount != null && (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0);
+      })) return null;
+  return {
     food_name: body.food_name.trim(), serving_quantity: body.serving_quantity, consumption_date: body.consumption_date,
     calories: body.calories ?? null, protein: body.protein ?? null, carbohydrate: body.carbohydrate ?? null, fat: body.fat ?? null,
   };
+}
+
+dailyLogRouter.post("/", async (req, res) => {
+  const entry = parseEntry(req.body);
+  if (!entry) {
+    res.status(400).json({ error: "Invalid log entry" });
+    return;
+  }
   const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries").insert(entry).select().single();
   if (error) {
     res.status(500).json({ error: "Unable to save log entry" });
@@ -64,12 +92,37 @@ dailyLogRouter.post("/", async (req, res) => {
   res.status(201).json({ entry: data });
 });
 
+dailyLogRouter.post("/batch", async (req, res) => {
+  const items = req.body?.entries;
+  if (!Array.isArray(items) || items.length === 0) {
+    res.status(400).json({ error: "Provide at least one log entry" });
+    return;
+  }
+  const entries = [];
+  for (const item of items) {
+    const entry = parseEntry(item);
+    if (!entry) {
+      res.status(400).json({ error: "Invalid log entry" });
+      return;
+    }
+    entries.push(entry);
+  }
+  // One insert keeps the playlist's logged foods together if the save fails.
+  const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries").insert(entries).select();
+  if (error) {
+    res.status(500).json({ error: "Unable to save log entries" });
+    return;
+  }
+  res.status(201).json({ entries: data });
+});
+
 dailyLogRouter.get("/", async (req, res) => {
   if (!validDate(req.query.date)) {
     res.status(400).json({ error: "A valid date is required" });
     return;
   }
-  const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries").select().eq("consumption_date", req.query.date).order("created_at");
+  const { data, error } = await res.locals.dailyLogClient.from("daily_log_entries")
+    .select().eq("consumption_date", req.query.date).order("created_at").order("id");
   if (error) {
     res.status(500).json({ error: "Unable to retrieve log entries" });
     return;

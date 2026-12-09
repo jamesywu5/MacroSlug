@@ -108,14 +108,14 @@ From the repository root:
 ```bash
 cd apps/api
 npm install
-npm run dev
+node --env-file-if-exists=.env --watch --import tsx src/index.ts
 ```
 
-`npm run dev` starts the API with `tsx watch src/index.ts` and restarts it when files change. The server listens on port 3000, or on the port in the `PORT` environment variable. A healthy process responds to `GET http://localhost:3000/api/health` with `{ "status": "ok" }`.
+The API restarts when files change. It listens on port 3000, or on the port in the `PORT` environment variable. A healthy process responds to `GET http://localhost:3000/api/health` with `{ "status": "ok" }`.
 
-The authenticated daily-log API supports `PATCH /api/log-entries/:id` with a Supabase bearer token and a JSON body such as `{"serving_quantity": 1.5}`. Quantities must be 0.5–10 in half-serving increments. The route returns the updated entry; missing entries and entries belonging to another user return 404. The current mobile daily log still saves locally and does not call this endpoint or sync across devices.
+The web app uses the daily-log API with a Supabase bearer token when signed in. Guests use device storage. Signing out brings back any guest entries on that device. Playlists are stored locally, and adding a playlist to the signed-in log saves its foods together through `POST /api/log-entries/batch`.
 
-`DELETE /api/log-entries/:id` uses the same authentication to delete one account-owned entry. It takes no request body and returns 204 on success or 404 if the entry is missing or belongs to another user. In the app, confirm a removal from Daily Intake to update the local log and its totals.
+Run the API with `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the same Supabase project used for web sign-in. Set `EXPO_PUBLIC_API_URL=http://localhost:3000` in `apps/mobile/.env` for local development. The daily-log API allows the web app origins `http://localhost:8081` and `http://127.0.0.1:8081` by default. Set `API_ALLOWED_ORIGINS` on the API to a comma-separated list if the web app uses another origin.
 
 ## Run the mobile app
 

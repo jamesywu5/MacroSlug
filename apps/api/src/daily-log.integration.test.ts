@@ -9,6 +9,36 @@ const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const anonKey = process.env.SUPABASE_ANON_KEY;
 
+test("daily log accepts browser preflight from the configured web origin", async () => {
+  const previous = process.env.API_ALLOWED_ORIGINS;
+  process.env.API_ALLOWED_ORIGINS = "https://web.example.test";
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/log-entries/batch`;
+    const preflight = (origin: string) => fetch(url, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      },
+    });
+    const response = await preflight("https://web.example.test");
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://web.example.test");
+    assert.match(response.headers.get("access-control-allow-headers") ?? "", /authorization/i);
+    const denied = await preflight("https://other.example.test");
+    assert.equal(denied.headers.get("access-control-allow-origin"), null);
+  } finally {
+    server.close();
+    if (previous === undefined) delete process.env.API_ALLOWED_ORIGINS;
+    else process.env.API_ALLOWED_ORIGINS = previous;
+  }
+});
+
 test("S3-1.2 daily log API and storage", async (t) => {
   if (!url || !serviceKey || !anonKey) {
     t.skip("Set local SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_ANON_KEY");
@@ -59,6 +89,29 @@ test("S3-1.2 daily log API and storage", async (t) => {
       }
       const read = await fetch(`${endpoint}?date=2026-11-17`, { headers });
       assert.equal((await read.json()).entries.length, 1);
+    });
+    await t.test("saves a playlist as account log entries and rejects an invalid batch in full", async () => {
+      const date = "2026-11-18";
+      const rice = { ...entry, consumption_date: date };
+      const beans = { ...rice, food_name: "Beans", serving_quantity: 2 };
+      const write = (entries: object[], requestHeaders = headers) => fetch(`${endpoint}/batch`, {
+        method: "POST",
+        headers: requestHeaders,
+        body: JSON.stringify({ entries }),
+      });
+      const read = (requestHeaders = headers) => fetch(`${endpoint}?date=${date}`, { headers: requestHeaders });
+      assert.equal((await write([rice, beans], { ...headers, Authorization: "Bearer invalid" })).status, 401);
+      assert.equal((await write([rice, { ...beans, serving_quantity: 0 }])).status, 400);
+      assert.deepEqual((await (await read()).json()).entries, []);
+
+      const saved = await write([rice, beans]);
+      assert.equal(saved.status, 201);
+      const savedRows = (await saved.json()).entries;
+      const accountRows = (await (await read()).json()).entries;
+      assert.deepEqual(accountRows.map((row: { id: number }) => row.id), savedRows.map((row: { id: number }) => row.id));
+      assert.deepEqual(accountRows.map((row: { food_name: string }) => row.food_name), ["Rice", "Beans"]);
+      const other = await read({ ...headers, Authorization: `Bearer ${tokens[1]}` });
+      assert.deepEqual((await other.json()).entries, []);
     });
     await t.test("S3-1.2 enforces authentication and ownership", async () => {
       assert.equal((await fetch(`${endpoint}?date=2026-11-17`)).status, 401);

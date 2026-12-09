@@ -3,16 +3,12 @@ import type { FoodItem } from '../../lib/food/types';
 import {
   createLogEntry,
   isValidServingQuantity,
+  prepareLogEntry,
   sanitizeLogEntry,
   toLocalDateString,
   type DailyLogEntry,
+  type LoggableItem,
 } from './entries';
-
-/** A saved food with its own nutrition snapshot, such as a meal playlist item. */
-export type LoggableItem = Pick<
-  DailyLogEntry,
-  'food_name' | 'serving_quantity' | 'calories' | 'protein' | 'carbohydrate' | 'fat' | 'source_food_id'
->;
 
 /** Versioned so a future change to the entry shape can migrate old data. */
 export const STORAGE_KEY_DAILY_LOG = 'macroslug.daily-log.v1';
@@ -34,7 +30,7 @@ function defaultId(): string {
 }
 
 /**
- * Saves the daily log on the device. Account synchronization is not wired up yet.
+ * Saves the guest daily log on the device.
  */
 export function createDailyLogStorage(
   storage: KeyValueStorage,
@@ -98,23 +94,12 @@ export function createDailyLogStorage(
   function addItemsToLog(items: readonly LoggableItem[]): Promise<DailyLogEntry[]> {
     const save = queue.then(async () => {
       const at = now();
-      const entries = items.map((item) => {
-        if (!isValidServingQuantity(item.serving_quantity)) {
-          throw new RangeError(`Invalid serving_quantity ${String(item.serving_quantity)}`);
-        }
-        return {
-          id: makeId(),
-          food_name: item.food_name.trim() || 'Unnamed item',
-          serving_quantity: item.serving_quantity,
-          consumption_date: toLocalDateString(at),
-          calories: item.calories,
-          protein: item.protein,
-          carbohydrate: item.carbohydrate,
-          fat: item.fat,
-          created_at: at.toISOString(),
-          source_food_id: item.source_food_id,
-        } satisfies DailyLogEntry;
-      });
+      const date = toLocalDateString(at);
+      const entries = items.map((item) => ({
+        ...prepareLogEntry(item, date),
+        id: makeId(),
+        created_at: at.toISOString(),
+      }));
       if (entries.length === 0) return entries;
       const existing = await loadAllEntries();
       await storage.setItem(STORAGE_KEY_DAILY_LOG, JSON.stringify([...existing, ...entries]));
@@ -157,4 +142,4 @@ export function createDailyLogStorage(
   return { loadAllEntries, loadEntriesForDate, addFoodToLog, addItemsToLog, updateEntryQuantity, removeLogEntry };
 }
 
-export type DailyLogStorage = ReturnType<typeof createDailyLogStorage>;
+export type DailyLog = Omit<ReturnType<typeof createDailyLogStorage>, 'loadAllEntries'>;
