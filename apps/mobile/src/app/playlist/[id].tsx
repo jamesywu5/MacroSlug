@@ -10,13 +10,13 @@ import { NutritionSummary } from '@/components/playlists/nutrition-summary';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useDailyLog } from '@/features/daily-log/daily-log-provider';
 import {
   formatServings,
   MAX_SERVINGS,
   MIN_SERVINGS,
   stepServingQuantity,
 } from '@/features/daily-log/entries';
-import { addItemsToLog } from '@/features/daily-log/storage';
 import {
   formatItemCount,
   playlistLoggedMessage,
@@ -39,6 +39,7 @@ const FOOTER_HEIGHT = 52 + Spacing.three + Spacing.two;
 
 /** One meal playlist: its foods, combined nutrition, and a button to log it all. */
 export default function PlaylistScreen() {
+  const { log, retrySession } = useDailyLog();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
@@ -86,7 +87,11 @@ export default function PlaylistScreen() {
     setLogging(true);
     setError(null);
     try {
-      await addItemsToLog(playlist.items);
+      if (!log) {
+        retrySession();
+        throw new Error('Daily log is unavailable.');
+      }
+      await log.addItemsToLog(playlist.items);
       setMessage(playlistLoggedMessage(playlist));
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setMessage(null), CONFIRMATION_MS);

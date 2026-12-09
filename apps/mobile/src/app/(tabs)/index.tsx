@@ -5,15 +5,17 @@ import { Platform } from 'react-native';
 import HomeScreen from '@/components/home/home-screen';
 import { getGreetingName, watchAuthSession } from '@/features/auth/auth-actions';
 import { getWebSupabase } from '@/features/auth/supabase-web';
-import { loadEntriesForDate } from '@/features/daily-log/storage';
+import { useDailyLog } from '@/features/daily-log/daily-log-provider';
+import type { DailyLog } from '@/features/daily-log/storage-core';
 import { buildDailyTotalsView, type DailyTotalsView } from '@/features/daily-log/totals-view';
 import { loadNutritionGoals } from '@/features/nutrition-goals/storage';
 
 const NO_GOALS = { calories: null, protein: null, carbs: null, fat: null };
 
 export default function Home() {
+  const { log } = useDailyLog();
   const [name, setName] = useState(() => getGreetingName());
-  const [macros, setMacros] = useState<DailyTotalsView | null>(null);
+  const [summary, setSummary] = useState<{ log: DailyLog; macros: DailyTotalsView } | null>(null);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -32,28 +34,29 @@ export default function Home() {
   // changes in Settings show up right away.
   useFocusEffect(
     useCallback(() => {
+      if (!log) return;
       let active = true;
       Promise.all([
-        loadEntriesForDate(),
+        log.loadEntriesForDate(),
         loadNutritionGoals().then((stored) => stored.goals).catch(() => NO_GOALS),
       ])
         .then(([entries, goals]) => {
-          if (active) setMacros(buildDailyTotalsView(entries, goals));
+          if (active) setSummary({ log, macros: buildDailyTotalsView(entries, goals) });
         })
         .catch((error: unknown) => {
           console.warn("Could not load today's totals", error);
-          if (active) setMacros(buildDailyTotalsView([], NO_GOALS));
+          if (active) setSummary(null);
         });
       return () => {
         active = false;
       };
-    }, []),
+    }, [log]),
   );
 
   return (
     <HomeScreen
       name={name}
-      macros={macros}
+      macros={summary && summary.log === log ? summary.macros : null}
       onOpenSettings={() => router.push('/settings')}
       onOpenDailyIntake={() => router.push('/daily-intake')}
       onOpenMenu={() => router.navigate('/menu')}

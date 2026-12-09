@@ -1,10 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { useDailyLog } from '@/features/daily-log/daily-log-provider';
 import { DailyTotalsScreen, type DailyLogLoadStatus } from '@/features/daily-log/daily-totals-screen';
 import { isFutureDate } from '@/features/daily-log/date-navigation';
 import { toLocalDateString, type DailyLogEntry } from '@/features/daily-log/entries';
-import { loadEntriesForDate, removeLogEntry, updateEntryQuantity } from '@/features/daily-log/storage';
 import { loadNutritionGoals } from '@/features/nutrition-goals/storage';
 import type { NutritionGoals } from '@/features/nutrition-goals/types';
 
@@ -12,13 +12,18 @@ import type { NutritionGoals } from '@/features/nutrition-goals/types';
 const NO_GOALS: NutritionGoals = { calories: null, protein: null, carbs: null, fat: null };
 
 export default function DailyIntakeRoute() {
+  const access = useDailyLog();
+  // A change of account discards the previous log and any open entry controls.
+  return <DailyIntake key={access.scope} {...access} />;
+}
+
+function DailyIntake({ scope, log, retrySession }: ReturnType<typeof useDailyLog>) {
   const [entries, setEntries] = useState<DailyLogEntry[]>([]);
   const [status, setStatus] = useState<DailyLogLoadStatus>('loading');
   // A fresh visit to this screen starts on today.
   const [today, setToday] = useState(() => toLocalDateString(new Date()));
-  const [selectedDate, setSelectedDate] = useState(today);
-  // Bumped by "Try again" to rerun the load for the same day.
-  const [attempt, setAttempt] = useState(0);
+  // "Try again" requests the same date again.
+  const [selection, setSelection] = useState({ date: today });
   // The current goals apply to every day; past goals are not stored.
   const [goals, setGoals] = useState<NutritionGoals>(NO_GOALS);
   const [goalsError, setGoalsError] = useState(false);
@@ -52,17 +57,21 @@ export default function DailyIntakeRoute() {
   // response never shows one day's foods under another day's label.
   useFocusEffect(
     useCallback(() => {
+      if (!log) {
+        setStatus(scope === 'error' ? 'error' : 'loading');
+        return;
+      }
       // Refresh "today" in case the app stayed open past midnight.
       const now = toLocalDateString(new Date());
       setToday(now);
-      if (isFutureDate(selectedDate, now)) {
-        setSelectedDate(now);
+      if (isFutureDate(selection.date, now)) {
+        setSelection({ date: now });
         return;
       }
 
       let active = true;
       setStatus('loading');
-      loadEntriesForDate(selectedDate)
+      log.loadEntriesForDate(selection.date)
         .then((dayEntries) => {
           if (!active) return;
           setEntries(dayEntries);
@@ -70,27 +79,31 @@ export default function DailyIntakeRoute() {
         })
         .catch((error: unknown) => {
           if (!active) return;
-          console.warn(`Could not load log entries for ${selectedDate}`, error);
+          console.warn(`Could not load log entries for ${selection.date}`, error);
           setStatus('error');
         });
       return () => {
         active = false;
       };
-      // `attempt` is a dependency only so "Try again" reruns the load.
-    }, [selectedDate, attempt]),
+    }, [log, scope, selection]),
   );
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const retry = useCallback(() => {
+    retrySession();
+    setSelection(({ date }) => ({ date }));
+  }, [retrySession]);
 
   const saveQuantity = useCallback(async (id: string, quantity: number) => {
-    const updated = await updateEntryQuantity(id, quantity);
+    if (!log) throw new Error('Daily log is unavailable.');
+    const updated = await log.updateEntryQuantity(id, quantity);
     setEntries((current) => current.map((entry) => entry.id === id ? updated : entry));
-  }, []);
+  }, [log]);
 
   const removeEntry = useCallback(async (id: string) => {
-    await removeLogEntry(id);
+    if (!log) throw new Error('Daily log is unavailable.');
+    await log.removeLogEntry(id);
     setEntries((current) => current.filter((entry) => entry.id !== id));
-  }, []);
+  }, [log]);
 
   return (
     <DailyTotalsScreen
@@ -99,9 +112,9 @@ export default function DailyIntakeRoute() {
       onRetry={retry}
       goals={goals}
       goalsError={goalsError}
-      date={selectedDate}
+      date={selection.date}
       today={today}
-      onDateChange={setSelectedDate}
+      onDateChange={(date) => setSelection({ date })}
       onSaveQuantity={saveQuantity}
       onRemoveEntry={removeEntry}
     />

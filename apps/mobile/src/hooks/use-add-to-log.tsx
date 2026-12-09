@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AddToLogSheet } from '@/components/food/add-to-log-sheet';
 import { LogConfirmation } from '@/components/food/log-confirmation';
 import { BottomTabInset } from '@/constants/theme';
+import { useDailyLog } from '@/features/daily-log/daily-log-provider';
 import { confirmationMessage } from '@/features/daily-log/entries';
-import { addFoodToLog } from '@/features/daily-log/storage';
 import type { FoodItem } from '@/lib/food/types';
 
 const CONFIRMATION_MS = 3000;
@@ -14,6 +14,7 @@ const CONFIRMATION_MS = 3000;
  * button, and render `addToLogUI` once anywhere in the screen.
  */
 export function useAddToLog({ bottomOffset = BottomTabInset }: { bottomOffset?: number } = {}) {
+  const { log, retrySession } = useDailyLog();
   const [food, setFood] = useState<FoodItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,11 @@ export function useAddToLog({ bottomOffset = BottomTabInset }: { bottomOffset?: 
       setSaving(true);
       setError(null);
       try {
-        const entry = await addFoodToLog(food, quantity);
+        if (!log) {
+          retrySession();
+          throw new Error('Daily log is unavailable.');
+        }
+        const entry = await log.addFoodToLog(food, quantity);
         setFood(null);
         setMessage(confirmationMessage(entry));
         if (timer.current) clearTimeout(timer.current);
@@ -53,7 +58,7 @@ export function useAddToLog({ bottomOffset = BottomTabInset }: { bottomOffset?: 
         setSaving(false);
       }
     },
-    [food, saving],
+    [food, log, retrySession, saving],
   );
 
   const addToLogUI = (

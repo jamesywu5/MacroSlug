@@ -1,12 +1,6 @@
 import type { FoodItem } from '../../lib/food/types';
 
-/**
- * One food the student logged. The fields match a row of
- * `public.daily_log_entries` and the `GET /api/log-entries` response (S3-1.2),
- * so entries can move to the API once the app has sign-in.
- *
- * Written so log entries do not reset after a menu change. Also writte
- */
+/** One logged food with its nutrition snapshot preserved across menu changes. */
 export interface DailyLogEntry {
   id: string;
   food_name: string;
@@ -21,6 +15,9 @@ export interface DailyLogEntry {
   created_at: string;
   source_food_id: number | null;
 }
+
+export type LogEntryInput = Omit<DailyLogEntry, 'id' | 'created_at'>;
+export type LoggableItem = Omit<LogEntryInput, 'consumption_date'>;
 
 export const MIN_SERVINGS = 0.5;
 export const MAX_SERVINGS = 10;
@@ -94,27 +91,42 @@ export function scaleNutrition(
  *
  * @throws RangeError if the quantity is not a half or whole serving from 0.5 to 10.
  */
+export function prepareLogEntry(item: LoggableItem, date: string): LogEntryInput {
+  if (!isValidServingQuantity(item.serving_quantity)) {
+    throw new RangeError(
+      `serving_quantity must be a multiple of ${SERVING_STEP} from ${MIN_SERVINGS} to ${MAX_SERVINGS}, got ${String(item.serving_quantity)}`,
+    );
+  }
+  const { food_name, serving_quantity, calories, protein, carbohydrate, fat, source_food_id } = item;
+  return {
+    food_name: food_name.trim() || 'Unnamed item',
+    serving_quantity,
+    consumption_date: date,
+    calories, protein, carbohydrate, fat, source_food_id,
+  };
+}
+
+export function prepareFoodLogEntry(food: FoodItem, quantity: number, date: string): LogEntryInput {
+  return prepareLogEntry({
+    food_name: food.name,
+    serving_quantity: quantity,
+    calories: food.calories,
+    protein: food.protein,
+    carbohydrate: food.carbs,
+    fat: food.fat,
+    source_food_id: food.id,
+  }, date);
+}
+
 export function createLogEntry(
   food: FoodItem,
   quantity: number,
   options: { now: Date; id: string },
 ): DailyLogEntry {
-  if (!isValidServingQuantity(quantity)) {
-    throw new RangeError(
-      `serving_quantity must be a multiple of ${SERVING_STEP} from ${MIN_SERVINGS} to ${MAX_SERVINGS}, got ${String(quantity)}`,
-    );
-  }
   return {
+    ...prepareFoodLogEntry(food, quantity, toLocalDateString(options.now)),
     id: options.id,
-    food_name: food.name.trim() || 'Unnamed item',
-    serving_quantity: quantity,
-    consumption_date: toLocalDateString(options.now),
-    calories: food.calories,
-    protein: food.protein,
-    carbohydrate: food.carbs,
-    fat: food.fat,
     created_at: options.now.toISOString(),
-    source_food_id: food.id,
   };
 }
 
